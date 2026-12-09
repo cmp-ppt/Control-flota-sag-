@@ -50,5 +50,13 @@ write('sw.js', read('public', 'sw.js')
   .replace(/const VERSION = '[^']+'/, "const VERSION = 'flota-demo-v1'")
   .replace(/const SHELL = \[[^\]]*\];/, "const SHELL = ['./', 'index.html', 'app.js', 'app.css', 'manifest.webmanifest', 'icon.svg', 'icons.js', 'vendor/jsQR.js', 'demo/demo.js'];")
   .replace("caches.match('/index.html')", "caches.match('index.html')"));
+// Versión del build en los archivos: evita que el navegador mezcle páginas viejas con scripts nuevos
+const V = Date.now().toString(36);
+for (const f of ['index.html', 'admin/index.html']) {
+  const p = path.join(OUT, f);
+  fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace(/(src|href)="([^"]+\.(?:js|css))"/g, '$1="$2?v=' + V + '"'));
+}
+const swp = path.join(OUT, 'sw.js');
+fs.writeFileSync(swp, fs.readFileSync(swp, 'utf8').replace("'flota-demo-v1'", "'flota-demo-" + V + "'"));
 write('.nojekyll', '');
 console.log('Demo generada en docs/ (' + fs.readdirSync(OUT).length + ' entradas)');

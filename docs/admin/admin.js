@@ -1,4 +1,5 @@
 'use strict';
+if (typeof ico === 'undefined') window.ico = () => ''; // respaldo si el navegador aún tiene en caché una versión anterior de la página
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const main = $('#main');

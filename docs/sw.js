@@ -1,5 +1,5 @@
 // Service worker: la app abre sin conexión (cache del "cascarón"); los datos viven en IndexedDB.
-const VERSION = 'flota-demo-v1';
+const VERSION = 'flota-demo-mxgib04b';
 const SHELL = ['./', 'index.html', 'app.js', 'app.css', 'manifest.webmanifest', 'icon.svg', 'icons.js', 'vendor/jsQR.js', 'demo/demo.js'];
 
 self.addEventListener('install', (e) => {

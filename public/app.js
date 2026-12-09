@@ -1,4 +1,5 @@
 'use strict';
+if (typeof ico === 'undefined') window.ico = () => ''; // respaldo si el navegador aún tiene en caché una versión anterior de la página
 /* App del conductor — offline-first. Todo se guarda primero en IndexedDB y se sincroniza cuando hay señal. */
 
 // ---------- utilidades ----------
@@ -237,7 +238,9 @@ function login() {
     <button id="ok" style="margin-top:14px">${ico('logout', 18)} Entrar</button>
     <p class="muted">La primera vez necesita internet para descargar vehículos y destinos.</p>
     <p class="muted" style="text-align:center"><a href="?modo=conductor" id="asC">Soy supervisor o administrador y quiero usar la app de conductor</a></p></div>`;
+  $('#pn').onkeydown = (e) => { if (e.key === 'Enter') $('#ok').click(); };
   $('#ok').onclick = async () => {
+    $('#er').textContent = '';
     try {
       const r = await api('/api/login', { body: { email: $('#em').value.trim(), pin: $('#pn').value } });
       if (r.persona.rol !== 'CONDUCTOR' && !modoConductor()) return irAlPanel(r); // supervisores y administradores entran directo al panel
