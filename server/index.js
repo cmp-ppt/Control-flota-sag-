@@ -1,6 +1,7 @@
 process.env.TZ = process.env.TZ || 'America/Santiago';
 const express = require('express');
 const path = require('path');
+const fs = require('fs');
 const crypto = require('crypto');
 const QRCode = require('qrcode');
 const ExcelJS = require('exceljs');
@@ -477,6 +478,42 @@ app.get('/api/admin/bitacora.xlsx', staff, async (req, res) => {
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', `attachment; filename="bitacora_${p.mes}${p.id_vehiculo ? '_' + p.id_vehiculo : ''}.xlsx"`);
   res.send(Buffer.from(await wb.xlsx.writeBuffer()));
+});
+
+// ---------------- Entrega mensual (Excel) ----------------
+const INF = require('./informes');
+const INFD = require('./informes-datos');
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const enviarXlsx = (res, nombre, buf) => {
+  res.setHeader('Content-Type', XLSX_MIME);
+  res.setHeader('Content-Disposition', `attachment; filename="${nombre}"`);
+  res.send(buf);
+};
+const areaDe = (req) => (req.persona.rol === 'ADMIN' ? req.query.area || null : req.persona.id_area);
+const mesQ = (req) => (/^\d{4}-\d{2}$/.test(req.query.mes || '') ? req.query.mes : nowISO().slice(0, 7));
+
+app.get('/api/admin/entrega/control.xlsx', staff, async (req, res) => {
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(req.query.fecha || '') ? req.query.fecha : nowISO().slice(0, 10);
+  enviarXlsx(res, `control_${fecha}.xlsx`, await INF.controlXlsx(INFD.filasControl(db(), fecha, areaDe(req)), fecha));
+});
+app.get('/api/admin/entrega/bitacora-oficial.xlsx', staff, async (req, res) => {
+  const veh = L.byId(db().vehiculos, req.query.vehiculo);
+  if (!veh || (req.persona.rol !== 'ADMIN' && veh.id_area !== req.persona.id_area)) return res.status(404).json({ error: 'Vehículo no encontrado' });
+  const mes = mesQ(req);
+  const rows = INFD.filasBitacora(db(), veh, mes);
+  const firmas = {};
+  rows.forEach((r, i) => {
+    if (r._firma && r._firma.startsWith('/uploads/') && /\.png$/.test(r._firma)) {
+      try { firmas[i] = fs.readFileSync(path.join(store.UPLOADS, path.basename(r._firma))); } catch (e) { /* sin firma */ }
+    }
+  });
+  const [a, m] = mes.split('-').map(Number);
+  enviarXlsx(res, `bitacora_${veh.patente}_${mes}.xlsx`, await INF.bitacoraOficialXlsx(veh, a, m, rows, { firmas }));
+});
+app.get('/api/admin/entrega/resumen.xlsx', staff, async (req, res) => {
+  const mes = mesQ(req);
+  const [a, m] = mes.split('-').map(Number);
+  enviarXlsx(res, `resumen_bitacoras_${mes}.xlsx`, await INF.resumenMensualXlsx(a, m, INFD.filasResumen(db(), mes, areaDe(req))));
 });
 
 // ---------------- Archivos estáticos ----------------

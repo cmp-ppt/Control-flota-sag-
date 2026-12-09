@@ -109,6 +109,31 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   assert.strictEqual(x.status, 200);
   assert.strictEqual(x.data.slice(0, 2).toString(), 'PK', 'xlsx es un zip');
 
+  // Entrega mensual: los tres documentos, leídos de vuelta para verificar contenido
+  const ExcelJS = require('exceljs');
+  const leer = async (buf) => { const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf); return wb; };
+  const rc = await call(`/api/admin/entrega/control.xlsx?fecha=${hoy}`, null, ta);
+  assert.strictEqual(rc.status, 200);
+  const wc = (await leer(rc.data)).worksheets[0];
+  assert.strictEqual(wc.getRow(3).getCell(1).value, 'Fecha');
+  assert.ok(JSON.stringify(wc.getRow(4).values).includes('ABCD12'), 'control lista la patente del día');
+  const rb = await call(`/api/admin/entrega/bitacora-oficial.xlsx?mes=${mes}&vehiculo=${veh.id}`, null, ta);
+  assert.strictEqual(rb.status, 200);
+  const wbit = (await leer(rb.data)).worksheets[0];
+  assert.strictEqual(wbit.getCell('H2').value, 'ABCD12');
+  assert.strictEqual(wbit.getRow(4).getCell(6).value, 'Km salida');
+  assert.ok(wbit.getRow(5).getCell(2).value, 'primera fila con conductor');
+  assert.strictEqual((await call(`/api/admin/entrega/bitacora-oficial.xlsx?mes=${mes}&vehiculo=${veh.id}`, null, ts)).status, 404, 'supervisor de otra área no baja la bitácora');
+  const rr = await call(`/api/admin/entrega/resumen.xlsx?mes=${mes}`, null, ta);
+  const wres = (await leer(rr.data)).worksheets[0];
+  const fila = wres.getRows(4, 20).find((r) => r.getCell(4).value === 'ABCD12');
+  assert.ok(fila && fila.getCell(5).value != null, 'resumen trae Km del del vehículo');
+  assert.ok(JSON.stringify(wres.getSheetValues()).includes('INGRESOS A TALLER'));
+  assert.ok(JSON.stringify(wres.getSheetValues()).includes('SINIESTROS'));
+  const rs = await call(`/api/admin/entrega/resumen.xlsx?mes=${mes}`, null, ts);
+  const wsur = (await leer(rs.data)).worksheets[0];
+  assert.ok(!JSON.stringify(wsur.getSheetValues()).includes('ABCD12'), 'resumen del supervisor solo su área');
+
   // QR
   const qr = await call(`/api/admin/vehiculos/${veh.id}/qr.svg`, null, ta);
   assert.strictEqual(qr.status, 200);

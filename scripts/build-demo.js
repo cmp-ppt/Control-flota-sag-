@@ -17,7 +17,7 @@ const write = (rel, content) => {
 const mod = (name, file) => `def(${JSON.stringify(name)}, function (module, exports, require) {\n${read('server', file)}\n});`;
 const runtime = read('scripts', 'demo-runtime.js');
 const demoJs = runtime
-  .replace('/*__MODULES__*/', [mod('./logic', 'logic.js'), mod('./seed.real', 'seed.js'), mod('./index', 'index.js')].join('\n'));
+  .replace('/*__MODULES__*/', () => [mod('./logic', 'logic.js'), mod('./informes', 'informes.js'), mod('./informes-datos', 'informes-datos.js'), mod('./seed.real', 'seed.js'), mod('./index', 'index.js')].join('\n'));
 write('demo/demo.js', demoJs);
 
 // ---------- 2) librerías de navegador ----------

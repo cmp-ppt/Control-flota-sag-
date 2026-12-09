@@ -10,7 +10,8 @@
     "test:e2e": "node test/e2e.js",
     "build:demo": "node scripts/build-demo.js",
     "test:supabase": "node test/supabase.test.js",
-    "seed:supabase": "node scripts/generar-seed-supabase.js"
+    "seed:supabase": "node scripts/generar-seed-supabase.js",
+    "entrega:supabase": "node scripts/entrega-supabase.js"
   },
   "license": "UNLICENSED",
   "private": true,

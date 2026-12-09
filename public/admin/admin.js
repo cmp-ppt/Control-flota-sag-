@@ -238,7 +238,10 @@ async function bitacora() {
   main.innerHTML = `<div class="bar noprint"><label>Mes<input type="month" id="mes" value="${mes}"></label>
     <label>Vehículo<select id="ve"><option value="">Todos</option>${m.vehiculos.map((v) => `<option value="${v.id}">${esc(v.patente)}</option>`).join('')}</select></label>
     ${S.persona.rol === 'ADMIN' ? `<label>Área<select id="ar"><option value="">Todas</option>${m.areas.map((a) => `<option value="${a.id}">${esc(a.nombre)}</option>`).join('')}</select></label>` : ''}
-    <button id="ver">Ver</button><button class="ok" id="xl">⬇ Excel</button><button class="sec" id="pr">🖨 PDF / Imprimir</button></div><div id="out"></div>`;
+    <button id="ver">Ver</button><button class="ok" id="xl">⬇ Excel</button><button class="sec" id="pr">🖨 PDF / Imprimir</button></div>
+    <div class="bar noprint"><b>Entrega mensual:</b>
+    <button class="ok" id="e-res">⬇ Resumen de bitácoras</button><button class="ok" id="e-bit">⬇ Bitácora oficial (vehículo)</button>
+    <label>Hoja de control del día<input type="date" id="fc" value="${new Date().toISOString().slice(0, 10)}"></label><button class="ok" id="e-con">⬇ Hoja de control</button></div><div id="out"></div>`;
   const q = () => `mes=${$('#mes').value}&vehiculo=${$('#ve').value}&area=${$('#ar') ? $('#ar').value : ''}`;
   const draw = async () => {
     try { sessionStorage.setItem('bmes', $('#mes').value); } catch (e) { /* */ }
@@ -255,6 +258,19 @@ async function bitacora() {
     const blob = await r.blob(), a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = `bitacora_${$('#mes').value}.xlsx`; a.click();
   };
+  const bajar = async (url, nombre) => {
+    try {
+      const r = await A(url, null, true);
+      const blob = await r.blob(), a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = nombre; a.click();
+    } catch (e) { toast('No se pudo generar el archivo'); }
+  };
+  $('#e-res').onclick = () => bajar(`/api/admin/entrega/resumen.xlsx?${q()}`, `resumen_bitacoras_${$('#mes').value}.xlsx`);
+  $('#e-bit').onclick = () => {
+    if (!$('#ve').value) return toast('Elija un vehículo para la bitácora oficial');
+    bajar(`/api/admin/entrega/bitacora-oficial.xlsx?${q()}`, `bitacora_oficial_${$('#mes').value}.xlsx`);
+  };
+  $('#e-con').onclick = () => bajar(`/api/admin/entrega/control.xlsx?fecha=${$('#fc').value}&area=${$('#ar') ? $('#ar').value : ''}`, `control_${$('#fc').value}.xlsx`);
   draw();
 }
 

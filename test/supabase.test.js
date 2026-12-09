@@ -161,6 +161,28 @@ const MIG = path.join(__dirname, '..', 'supabase', 'migrations');
   const ra = (await as(U.admin, `select mensaje from v_alertas where tipo = 'RENDIMIENTO_BAJO'`)).rows;
   ok(ra.length === 1 && ra[0].mensaje.startsWith('AAAA-11'), 'alerta de rendimiento bajo solo para el vehículo que corresponde');
 
+  // Los generadores de Excel consumen exactamente las columnas de las funciones SQL
+  {
+    const ExcelJS = require('exceljs');
+    const INF = require('../server/informes');
+    const hoy = new Date(Date.now() - 10 * 86400000);
+    const anio = hoy.getFullYear(), mes = hoy.getMonth() + 1;
+    const res = (await as(U.admin, `select * from resumen_bitacoras(${anio}, ${mes})`)).rows;
+    const tal = (await as(U.admin, `select * from resumen_taller(${anio}, ${mes})`)).rows;
+    const sin = (await as(U.admin, `select * from resumen_siniestros(${anio}, ${mes})`)).rows;
+    const bit = (await as(U.admin, `select * from bitacora_oficial('AAAA-11', ${anio}, ${mes})`)).rows;
+    const con = (await as(U.admin, `select * from control_vehiculos('${hoy.toISOString().slice(0, 10)}')`)).rows;
+    const leer = async (b) => { const w = new ExcelJS.Workbook(); await w.xlsx.load(b); return w.worksheets[0]; };
+    const wr = await leer(await INF.resumenMensualXlsx(anio, mes, res, { taller: tal, siniestros: sin }));
+    const txt = JSON.stringify(wr.getSheetValues());
+    ok(txt.includes('AAAA-11') && txt.includes('BBBB-22'), 'Excel resumen mensual con filas de resumen_bitacoras()');
+    ok(txt.includes('INGRESOS A TALLER') && txt.includes('SINIESTROS'), 'Excel resumen incluye bloques de taller y siniestros');
+    const wb = await leer(await INF.bitacoraOficialXlsx({ patente: 'AAAA-11', rol: 'AT01' }, anio, mes, bit));
+    ok(wb.getCell('H2').value === 'AAAA-11' && wb.getRow(5).getCell(6).value === 5000, 'Excel bitácora oficial con km salida de bitacora_oficial()');
+    await leer(await INF.controlXlsx(con, hoy.toISOString().slice(0, 10)));
+    ok(true, 'Excel hoja de control se genera con control_vehiculos()');
+  }
+
   console.log('\n✅ Esquema Supabase OK');
   process.exit(0);
 })().catch((e) => { console.error('❌', e.message); process.exit(1); });

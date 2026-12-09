@@ -63,6 +63,7 @@
 
   var stubs = {
     express: express,
+    fs: { readFileSync: function () { throw new Error('sin archivos en la demo'); } },
     path: { join: function () { return Array.prototype.join.call(arguments, '/'); }, basename: function (p) { return String(p).split('/').pop(); } },
     crypto: {
       randomBytes: function (n) { var h = hex(n); return { toString: function () { return h; } }; },

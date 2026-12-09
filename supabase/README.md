@@ -58,5 +58,22 @@ Los códigos de la columna "Unidad" y "Prog-Subprod-Prod. Esp." se guardan por �
 npm run test:supabase   # PostgreSQL local (PGlite): migraciones, restricciones, RLS por rol y vistas
 ```
 
-## Pendiente (fase 3)
-Conectar la app a Supabase: hoy la app usa su propio servidor (`server/`). El paso siguiente es reemplazar esa capa por `@supabase/supabase-js` (login, sincronización offline con upsert por uuid, subida de fotos y firmas a Storage) y adaptar los formularios a los campos RECOGE (región, oficina de origen, programa).
+## Entrega mensual en Excel (fase 3a, lista)
+Los tres documentos se generan con `server/informes.js`, que recibe las filas de las funciones SQL (la prueba `test:supabase` verifica que las columnas calzan):
+
+| Documento | Función SQL | Panel del prototipo |
+|---|---|---|
+| Hoja de control diaria | `control_vehiculos(fecha)` | Bitácora → Hoja de control |
+| Bitácora oficial F-GF-AF-IS-003 (1 por vehículo/mes) | `bitacora_oficial(patente, año, mes)` | Bitácora → Bitácora oficial |
+| Resumen mensual (+ bloques taller y siniestros) | `resumen_bitacoras`, `resumen_taller`, `resumen_siniestros` | Bitácora → Resumen |
+
+Con Supabase real, sin instalar nada más:
+```bash
+SUPABASE_URL=https://xxxx.supabase.co SUPABASE_ANON_KEY=<anon key> \
+FLOTA_EMAIL=... FLOTA_PASSWORD=... npm run entrega:supabase -- 2026-11 --salida entrega --bitacoras
+```
+Entra con la cuenta de la persona (RLS: un supervisor solo obtiene su área). Nunca use la `service_role key`.
+La bitácora oficial y el resumen llevan totales con fórmulas, de modo que se pueden corregir a mano antes de enviar.
+
+## Pendiente (fase 3b)
+Conectar la app a Supabase: hoy la app usa su propio servidor (`server/`). El paso siguiente es reemplazar esa capa por `@supabase/supabase-js` (login, sincronización offline con upsert por uuid, subida de fotos y firmas a Storage) y adaptar los formularios a los campos RECOGE (región, oficina de origen, programa). Requiere el proyecto Supabase creado para poder probar contra el servicio real.

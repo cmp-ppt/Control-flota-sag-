@@ -63,6 +63,7 @@
 
   var stubs = {
     express: express,
+    fs: { readFileSync: function () { throw new Error('sin archivos en la demo'); } },
     path: { join: function () { return Array.prototype.join.call(arguments, '/'); }, basename: function (p) { return String(p).split('/').pop(); } },
     crypto: {
       randomBytes: function (n) { var h = hex(n); return { toString: function () { return h; } }; },
@@ -302,6 +303,289 @@ module.exports = {
 };
 
 });
+def("./informes", function (module, exports, require) {
+// Generadores de los tres documentos de la entrega mensual. Reciben filas "planas" con las mismas
+// columnas que devuelven las funciones SQL de Supabase (control_vehiculos, bitacora_oficial,
+// resumen_bitacoras, resumen_taller, resumen_siniestros), de modo que sirven igual para el
+// prototipo (archivo JSON) y para la base real.
+const ExcelJS = require('exceljs');
+
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const AZUL = 'FF1F4E78';
+const thin = { style: 'thin', color: { argb: 'FF999999' } };
+const BORDE = { top: thin, left: thin, bottom: thin, right: thin };
+
+const fmtFecha = (v) => {
+  if (!v) return '';
+  const s = v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10);
+  const [y, m, d] = s.split('-');
+  return d ? `${d}-${m}-${y}` : s;
+};
+
+function encabezado(ws, cols, rowNum) {
+  const row = ws.getRow(rowNum);
+  cols.forEach((c, i) => {
+    const cell = row.getCell(i + 1);
+    cell.value = c.header;
+    cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: AZUL } };
+    cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+    cell.border = BORDE;
+  });
+  row.height = 32;
+  cols.forEach((c, i) => { ws.getColumn(i + 1).width = c.width; });
+}
+
+function filas(ws, cols, rows, desde, { altura } = {}) {
+  rows.forEach((r, i) => {
+    const row = ws.getRow(desde + i);
+    cols.forEach((c, j) => {
+      const cell = row.getCell(j + 1);
+      let v = r[c.key];
+      if (c.fecha) v = fmtFecha(v);
+      cell.value = v === null || v === undefined ? '' : v;
+      cell.border = BORDE;
+      cell.alignment = { vertical: 'middle', wrapText: true, horizontal: c.num ? 'right' : 'left' };
+      if (c.fmt && v !== '' && v !== null && v !== undefined) cell.numFmt = c.fmt;
+    });
+    if (altura) row.height = altura;
+  });
+  return desde + rows.length;
+}
+
+function hoja(wb, nombre) {
+  const ws = wb.addWorksheet(nombre, { pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } });
+  return ws;
+}
+
+async function aBuffer(wb) { return Buffer.from(await wb.xlsx.writeBuffer()); }
+
+// 1) Hoja de control diaria
+const COLS_CONTROL = [
+  { header: 'Fecha', key: 'Fecha', width: 12, fecha: true },
+  { header: 'Hora salida', key: 'Hora salida', width: 11 },
+  { header: 'Responsable', key: 'Responsable', width: 28 },
+  { header: 'Patente', key: 'Patente', width: 11 },
+  { header: 'Área de trabajo', key: 'Área de trabajo', width: 26 },
+  { header: 'Ruta / Sector', key: 'Ruta/Sector', width: 30 },
+  { header: 'Hora llegada', key: 'Hora llegada', width: 12 },
+  { header: 'Firma', key: 'Firma', width: 18 },
+];
+async function controlXlsx(rows, fecha) {
+  const wb = new ExcelJS.Workbook();
+  const ws = hoja(wb, 'Control de vehículos');
+  ws.mergeCells(1, 1, 1, COLS_CONTROL.length);
+  ws.getCell('A1').value = `CONTROL DE VEHÍCULOS — ${fmtFecha(fecha)}`;
+  ws.getCell('A1').font = { bold: true, size: 14 };
+  encabezado(ws, COLS_CONTROL, 3);
+  const datos = rows.length ? rows : [{}];
+  filas(ws, COLS_CONTROL, datos.map((r) => ({ ...r, Fecha: r.Fecha || (rows.length ? '' : fecha) })), 4, { altura: 30 });
+  ws.views = [{ state: 'frozen', ySplit: 3 }];
+  return aBuffer(wb);
+}
+
+// 2) Bitácora oficial F-GF-AF-IS-003 (una por vehículo y mes)
+const COLS_BIT = [
+  { header: 'Día', key: 'Día', width: 6, num: true },
+  { header: 'Nombre conductor', key: 'Nombre conductor', width: 26 },
+  { header: 'Unidad', key: 'Unidad', width: 9 },
+  { header: 'Prog-Subprod-Prod. Esp.', key: 'Prog-Subprod-Prod. Esp.', width: 14 },
+  { header: 'N° pasajeros', key: 'N° pasajeros', width: 10, num: true },
+  { header: 'Km salida', key: 'Km salida', width: 10, num: true, fmt: '#,##0' },
+  { header: 'Hora salida', key: 'Hora salida', width: 9 },
+  { header: 'Km llegada', key: 'Km llegada', width: 10, num: true, fmt: '#,##0' },
+  { header: 'Hora llegada', key: 'Hora llegada', width: 9 },
+  { header: 'Origen', key: 'Origen', width: 22 },
+  { header: 'Destino', key: 'Destino', width: 26 },
+  { header: 'Litros cargados', key: 'Litros cargados', width: 10, num: true, fmt: '0.00' },
+  { header: 'Valor ($)', key: 'Valor ($)', width: 11, num: true, fmt: '#,##0' },
+  { header: 'Boleta N°', key: 'Boleta N°', width: 14 },
+  { header: 'Firma', key: 'Firma', width: 16 },
+  { header: 'Observaciones', key: 'Observaciones', width: 36 },
+];
+// veh = { patente, rol }. firmas: opcional { [fila]: Buffer png } para incrustar la firma.
+async function bitacoraOficialXlsx(veh, anio, mes, rows, { firmas = {} } = {}) {
+  const wb = new ExcelJS.Workbook();
+  const ws = hoja(wb, `Bitácora ${veh.patente}`);
+  const n = COLS_BIT.length;
+  ws.mergeCells(1, 1, 1, n);
+  ws.getCell('A1').value = 'BITÁCORA DE VEHÍCULOS FISCALES — F-GF-AF-IS-003';
+  ws.getCell('A1').font = { bold: true, size: 14 };
+  ws.getCell('A2').value = 'Mes:'; ws.getCell('B2').value = MESES[mes - 1].toUpperCase();
+  ws.getCell('D2').value = 'Año:'; ws.getCell('E2').value = anio;
+  ws.getCell('G2').value = 'Patente:'; ws.getCell('H2').value = veh.patente;
+  ws.getCell('J2').value = 'Rol:'; ws.getCell('K2').value = veh.rol || '';
+  ['A2', 'D2', 'G2', 'J2'].forEach((a) => { ws.getCell(a).font = { bold: true }; });
+  encabezado(ws, COLS_BIT, 4);
+  const fin = filas(ws, COLS_BIT, rows, 5, { altura: 34 });
+  const iFirma = COLS_BIT.findIndex((c) => c.key === 'Firma');
+  rows.forEach((r, i) => {
+    const buf = firmas[i];
+    if (!buf) return;
+    try {
+      const id = wb.addImage({ buffer: buf, extension: 'png' });
+      ws.addImage(id, { tl: { col: iFirma + 0.05, row: 4 + i + 0.05 }, ext: { width: 90, height: 40 } });
+      ws.getCell(5 + i, iFirma + 1).value = '';
+    } catch (e) { /* firma ilegible: se deja el texto */ }
+  });
+  // Totales con fórmulas, para que el Excel se pueda corregir a mano
+  const t = fin + 1;
+  ws.getCell(t, 10).value = 'TOTAL'; ws.getCell(t, 10).font = { bold: true };
+  const colL = (k) => ws.getColumn(COLS_BIT.findIndex((c) => c.key === k) + 1).letter;
+  const sum = (k, fmt) => {
+    const cell = ws.getCell(t, COLS_BIT.findIndex((c) => c.key === k) + 1);
+    cell.value = { formula: `SUM(${colL(k)}5:${colL(k)}${Math.max(fin, 5)})` };
+    cell.numFmt = fmt; cell.font = { bold: true };
+  };
+  sum('Litros cargados', '0.00'); sum('Valor ($)', '#,##0');
+  ws.getCell(t + 3, 2).value = 'Firma jefatura: ______________________';
+  ws.views = [{ state: 'frozen', ySplit: 4 }];
+  return aBuffer(wb);
+}
+
+// 3) Resumen mensual de bitácoras (el archivo que se envía)
+const COLS_RES = [
+  { header: 'Rol', key: 'Rol', width: 9 },
+  { header: 'Tipo', key: 'Tipo', width: 12 },
+  { header: 'Marca', key: 'Marca', width: 20 },
+  { header: 'Patente', key: 'Patente', width: 11 },
+  { header: 'Km del', key: 'Km del', width: 11, num: true, fmt: '#,##0' },
+  { header: 'Km al', key: 'Km al', width: 11, num: true, fmt: '#,##0' },
+  { header: 'Fecha del', key: 'Fecha del', width: 12, fecha: true },
+  { header: 'Fecha al', key: 'Fecha al', width: 12, fecha: true },
+  { header: 'Litros', key: 'Litros', width: 10, num: true, fmt: '#,##0.00' },
+  { header: 'Valor $', key: 'Valor $', width: 12, num: true, fmt: '#,##0' },
+  { header: 'Kms recorridos', key: 'Kms recorridos', width: 12, num: true, fmt: '#,##0' },
+  { header: 'Rendimiento Km/Lt', key: 'Rendimiento Km/Lt', width: 13, num: true, fmt: '0.00' },
+  { header: 'Combustible', key: 'Combustible', width: 12 },
+];
+const COLS_TALLER = [
+  { header: 'Rol', key: 'Rol', width: 9 }, { header: 'Patente', key: 'Patente', width: 11 },
+  { header: 'Fecha ingreso', key: 'Fecha ingreso', width: 12, fecha: true }, { header: 'Fecha egreso', key: 'Fecha egreso', width: 14 },
+  { header: 'Reemplazo SI/NO', key: 'Reemplazo SI/NO', width: 12 }, { header: 'Observación', key: 'Observación', width: 50 },
+];
+const COLS_SIN = [
+  { header: 'Rol', key: 'Rol', width: 9 }, { header: 'Patente', key: 'Patente', width: 11 },
+  { header: 'Fecha ocurrencia', key: 'Fecha ocurrencia', width: 14, fecha: true }, { header: 'Lugar', key: 'Lugar', width: 30 },
+  { header: 'Observación', key: 'Observación', width: 50 }, { header: 'Declaración', key: 'Declaración', width: 14 },
+];
+
+function bloque(ws, titulo, cols, rows, desde) {
+  ws.getCell(desde, 1).value = titulo; ws.getCell(desde, 1).font = { bold: true, size: 12 };
+  const head = ws.getRow(desde + 1);
+  cols.forEach((c, i) => {
+    const cell = head.getCell(i + 1);
+    cell.value = c.header; cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: AZUL } }; cell.border = BORDE;
+    cell.alignment = { horizontal: 'center', wrapText: true };
+  });
+  const fin = filas(ws, cols, rows.length ? rows : [{ Rol: 'Sin registros' }], desde + 2);
+  return fin + 1;
+}
+
+async function resumenMensualXlsx(anio, mes, rows, { taller = [], siniestros = [] } = {}) {
+  const wb = new ExcelJS.Workbook();
+  const ws = hoja(wb, 'Resumen');
+  ws.mergeCells(1, 1, 1, COLS_RES.length);
+  ws.getCell('A1').value = `RESUMEN BITÁCORAS — ${MESES[mes - 1].toUpperCase()} ${anio}`;
+  ws.getCell('A1').font = { bold: true, size: 14 };
+  encabezado(ws, COLS_RES, 3);
+  const fin = filas(ws, COLS_RES, rows, 4);
+  const iLit = COLS_RES.findIndex((c) => c.key === 'Litros') + 1;
+  const letra = (k) => ws.getColumn(COLS_RES.findIndex((c) => c.key === k) + 1).letter;
+  const last = Math.max(fin, 4);
+  ws.getCell(fin + 1, 1).value = 'TOTAL'; ws.getCell(fin + 1, 1).font = { bold: true };
+  for (const k of ['Litros', 'Valor $', 'Kms recorridos']) {
+    const cell = ws.getCell(fin + 1, COLS_RES.findIndex((c) => c.key === k) + 1);
+    cell.value = { formula: `SUM(${letra(k)}4:${letra(k)}${last})` };
+    cell.numFmt = k === 'Litros' ? '#,##0.00' : '#,##0'; cell.font = { bold: true };
+  }
+  const rend = ws.getCell(fin + 1, COLS_RES.findIndex((c) => c.key === 'Rendimiento Km/Lt') + 1);
+  rend.value = { formula: `IFERROR(${letra('Kms recorridos')}${fin + 1}/${letra('Litros')}${fin + 1},"")` };
+  rend.numFmt = '0.00'; rend.font = { bold: true };
+  void iLit;
+  // Los vehículos sin carga ni km quedan en blanco: se resalta el rendimiento fuera de rango
+  const iRend = COLS_RES.findIndex((c) => c.key === 'Rendimiento Km/Lt') + 1;
+  rows.forEach((r, i) => {
+    if (r['Rendimiento Km/Lt'] !== null && r['Rendimiento Km/Lt'] !== undefined && r['Rendimiento Km/Lt'] !== '' && +r['Rendimiento Km/Lt'] < 5) {
+      ws.getCell(4 + i, iRend).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFC7CE' } };
+    }
+  });
+  let y = fin + 4;
+  y = bloque(ws, 'INGRESOS A TALLER', COLS_TALLER, taller, y) + 1;
+  bloque(ws, 'SINIESTROS', COLS_SIN, siniestros, y);
+  ws.views = [{ state: 'frozen', ySplit: 3 }];
+  return aBuffer(wb);
+}
+
+module.exports = { controlXlsx, bitacoraOficialXlsx, resumenMensualXlsx, MESES };
+
+});
+def("./informes-datos", function (module, exports, require) {
+// Arma, desde el archivo de datos del prototipo, las mismas filas que devuelven las funciones SQL de Supabase.
+const L = require('./logic');
+
+const mesDe = (db, mes, idArea) => ({
+  vehiculos: db.vehiculos.filter((v) => !idArea || v.id_area === idArea),
+});
+
+function filasControl(db, fecha, idArea) {
+  return db.viajes
+    .filter((v) => v.fecha === fecha && v.estado_viaje !== 'ANULADO')
+    .map((v) => ({ v, veh: L.byId(db.vehiculos, v.id_vehiculo) || {} }))
+    .filter(({ veh }) => !idArea || veh.id_area === idArea)
+    .sort((a, b) => (a.v.hora_salida || '').localeCompare(b.v.hora_salida || ''))
+    .map(({ v, veh }) => {
+      const dest = L.byId(db.destinos || [], v.id_destino);
+      return {
+        Fecha: v.fecha, 'Hora salida': L.hhmm(v.hora_salida),
+        Responsable: (L.byId(db.personas, v.id_conductor) || {}).nombre_completo || '', Patente: veh.patente || '',
+        'Área de trabajo': (L.byId(db.areas, veh.id_area) || {}).nombre || '',
+        'Ruta/Sector': (dest && dest.nombre) || v.destino_texto_nuevo || '', 'Hora llegada': L.hhmm(v.hora_llegada),
+        Firma: v.firma_llegada ? 'Firmado' : '',
+      };
+    });
+}
+
+function filasBitacora(db, vehiculo, mes) {
+  const area = L.byId(db.areas, vehiculo.id_area) || {};
+  return L.bitacora(db, { mes, id_vehiculo: vehiculo.id }).filter((r) => r.hora_salida || r.litros)
+    .map((r) => ({
+      Día: +r.fecha.slice(8, 10), 'Nombre conductor': r.conductor, Unidad: '', 'Prog-Subprod-Prod. Esp.': '',
+      'N° pasajeros': r.pasajeros ?? '', 'Km salida': r.km_inicial, 'Hora salida': r.hora_salida, 'Km llegada': r.km_final,
+      'Hora llegada': r.hora_llegada, Origen: r.origen, Destino: r.destino, 'Litros cargados': r.litros, 'Valor ($)': r.valor,
+      'Boleta N°': r.boleta, Firma: r.firma ? 'Firmado' : '',
+      Observaciones: [area.nombre, r.observaciones].filter(Boolean).join(' · '),
+      _firma: r.firma,
+    }));
+}
+
+function filasResumen(db, mes, idArea) {
+  const out = [];
+  for (const veh of db.vehiculos.filter((v) => (!idArea || v.id_area === idArea))) {
+    const vs = db.viajes.filter((v) => v.id_vehiculo === veh.id && v.fecha && v.fecha.startsWith(mes) && v.estado_viaje !== 'ANULADO');
+    const cs = db.cargas.filter((c) => c.id_vehiculo === veh.id && (c.fecha_hora || '').slice(0, 7) === mes);
+    if (!vs.length && !cs.length && veh.activo === false) continue;
+    const litros = cs.reduce((s, c) => s + (+c.litros || 0), 0);
+    const valor = cs.reduce((s, c) => s + (+c.monto || 0), 0);
+    const kmDel = vs.length ? Math.min(...vs.map((v) => v.km_inicial)) : null;
+    const kmAl = vs.length ? Math.max(...vs.map((v) => v.km_final ?? v.km_inicial)) : null;
+    const fechas = vs.map((v) => v.fecha).sort();
+    const recorr = kmDel === null ? null : kmAl - kmDel;
+    out.push({
+      Rol: veh.rol || '', Tipo: veh.tipo || 'Camioneta', Marca: [veh.marca, veh.modelo].filter(Boolean).join(' '), Patente: veh.patente,
+      'Km del': kmDel, 'Km al': kmAl, 'Fecha del': fechas[0] || '', 'Fecha al': fechas[fechas.length - 1] || '',
+      Litros: litros || null, 'Valor $': valor || null, 'Kms recorridos': recorr,
+      'Rendimiento Km/Lt': litros && recorr ? Math.round((recorr / litros) * 100) / 100 : null,
+      Combustible: String(veh.tipo_combustible || 'Diésel').toUpperCase().replace('É', 'E'),
+    });
+  }
+  return out.sort((a, b) => a.Patente.localeCompare(b.Patente));
+}
+
+module.exports = { filasControl, filasBitacora, filasResumen, mesDe };
+
+});
 def("./seed.real", function (module, exports, require) {
 // Datos de ejemplo (ficticios). Reemplazar por los reales desde el panel o editando data/db.json.
 const crypto = require('crypto');
@@ -433,6 +717,7 @@ def("./index", function (module, exports, require) {
 process.env.TZ = process.env.TZ || 'America/Santiago';
 const express = require('express');
 const path = require('path');
+const fs = require('fs');
 const crypto = require('crypto');
 const QRCode = require('qrcode');
 const ExcelJS = require('exceljs');
@@ -909,6 +1194,42 @@ app.get('/api/admin/bitacora.xlsx', staff, async (req, res) => {
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', `attachment; filename="bitacora_${p.mes}${p.id_vehiculo ? '_' + p.id_vehiculo : ''}.xlsx"`);
   res.send(Buffer.from(await wb.xlsx.writeBuffer()));
+});
+
+// ---------------- Entrega mensual (Excel) ----------------
+const INF = require('./informes');
+const INFD = require('./informes-datos');
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const enviarXlsx = (res, nombre, buf) => {
+  res.setHeader('Content-Type', XLSX_MIME);
+  res.setHeader('Content-Disposition', `attachment; filename="${nombre}"`);
+  res.send(buf);
+};
+const areaDe = (req) => (req.persona.rol === 'ADMIN' ? req.query.area || null : req.persona.id_area);
+const mesQ = (req) => (/^\d{4}-\d{2}$/.test(req.query.mes || '') ? req.query.mes : nowISO().slice(0, 7));
+
+app.get('/api/admin/entrega/control.xlsx', staff, async (req, res) => {
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(req.query.fecha || '') ? req.query.fecha : nowISO().slice(0, 10);
+  enviarXlsx(res, `control_${fecha}.xlsx`, await INF.controlXlsx(INFD.filasControl(db(), fecha, areaDe(req)), fecha));
+});
+app.get('/api/admin/entrega/bitacora-oficial.xlsx', staff, async (req, res) => {
+  const veh = L.byId(db().vehiculos, req.query.vehiculo);
+  if (!veh || (req.persona.rol !== 'ADMIN' && veh.id_area !== req.persona.id_area)) return res.status(404).json({ error: 'Vehículo no encontrado' });
+  const mes = mesQ(req);
+  const rows = INFD.filasBitacora(db(), veh, mes);
+  const firmas = {};
+  rows.forEach((r, i) => {
+    if (r._firma && r._firma.startsWith('/uploads/') && /\.png$/.test(r._firma)) {
+      try { firmas[i] = fs.readFileSync(path.join(store.UPLOADS, path.basename(r._firma))); } catch (e) { /* sin firma */ }
+    }
+  });
+  const [a, m] = mes.split('-').map(Number);
+  enviarXlsx(res, `bitacora_${veh.patente}_${mes}.xlsx`, await INF.bitacoraOficialXlsx(veh, a, m, rows, { firmas }));
+});
+app.get('/api/admin/entrega/resumen.xlsx', staff, async (req, res) => {
+  const mes = mesQ(req);
+  const [a, m] = mes.split('-').map(Number);
+  enviarXlsx(res, `resumen_bitacoras_${mes}.xlsx`, await INF.resumenMensualXlsx(a, m, INFD.filasResumen(db(), mes, areaDe(req))));
 });
 
 // ---------------- Archivos estáticos ----------------
