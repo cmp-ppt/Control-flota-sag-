@@ -205,7 +205,10 @@ async function startScan(video, onCode) {
 // ---------- ruteo ----------
 const view = $('#view');
 let cleanup = null;
-// Los supervisores y administradores usan el panel: se comparte la sesión y se redirige.
+// Los supervisores y administradores usan el panel: se comparte la sesión y se redirige,
+// salvo que pidan expresamente la app del conductor (?modo=conductor o el enlace del login).
+if (location.search.includes('modo=conductor')) { try { sessionStorage.setItem('modo_conductor', '1'); } catch (e) { /* */ } }
+const modoConductor = () => { try { return sessionStorage.getItem('modo_conductor') === '1'; } catch (e) { return false; } };
 function irAlPanel(r) {
   try { localStorage.setItem('admin_session', JSON.stringify(r)); } catch (e) { /* sin almacenamiento */ }
   location.href = new URL('admin/', document.baseURI).href;
@@ -232,11 +235,12 @@ function login() {
     <label>PIN</label><input id="pn" type="password" inputmode="numeric" autocomplete="current-password">
     <div id="er" class="err"></div>
     <button id="ok" style="margin-top:14px">${ico('logout', 18)} Entrar</button>
-    <p class="muted">La primera vez necesita internet para descargar vehículos y destinos.</p></div>`;
+    <p class="muted">La primera vez necesita internet para descargar vehículos y destinos.</p>
+    <p class="muted" style="text-align:center"><a href="?modo=conductor" id="asC">Soy supervisor o administrador y quiero usar la app de conductor</a></p></div>`;
   $('#ok').onclick = async () => {
     try {
       const r = await api('/api/login', { body: { email: $('#em').value.trim(), pin: $('#pn').value } });
-      if (r.persona.rol !== 'CONDUCTOR') return irAlPanel(r); // supervisores y administradores entran directo al panel
+      if (r.persona.rol !== 'CONDUCTOR' && !modoConductor()) return irAlPanel(r); // supervisores y administradores entran directo al panel
       session = r; await DB.put('meta', session, 'session');
       boot = await api('/api/bootstrap'); await DB.put('meta', boot, 'boot');
       route('home'); sync();
@@ -495,7 +499,11 @@ function pin() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   await DB.open();
   await loadState();
-  if (session && session.persona && session.persona.rol !== 'CONDUCTOR') return irAlPanel(session);
+  if (session && session.persona && session.persona.rol !== 'CONDUCTOR' && !modoConductor()) return irAlPanel(session);
+  if (!session && modoConductor()) { // viene del panel: reutiliza esa sesión
+    try { const a = JSON.parse(localStorage.getItem('admin_session') || 'null'); if (a && a.token) { session = a; await DB.put('meta', session, 'session'); boot = null; } } catch (e) { /* */ }
+    if (session && navigator.onLine) { try { boot = await api('/api/bootstrap'); await DB.put('meta', boot, 'boot'); } catch (e) { /* se pedirá ingresar */ } }
+  }
   updateNet();
   if (session && boot) { route('home'); sync(); } else route('login');
 })();

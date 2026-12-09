@@ -59,6 +59,9 @@ srv.listen(0, async () => {
     ok(svg.includes('<svg'), 'QR del vehículo se genera en el navegador');
     await ap.click('[data-t="alertas"]'); await ap.waitForSelector('text=VENCIDO');
     ok((await ap.textContent('#main')).includes('VENCIDO'), 'alertas de vencimiento visibles');
+    // un administrador puede abrir la app del conductor desde el panel (reutiliza su sesión)
+    await ap.click('nav a:last-child'); await ap.waitForSelector('text=Escanear vehículo');
+    ok(true, 'administrador accede a la app del conductor desde el panel');
     await ap.screenshot({ path: '/tmp/e2e/demo-admin.png' });
     console.log('\n✅ Demo estática OK'); 
   } catch (e) { console.error('❌', e.message); process.exitCode = 1; }

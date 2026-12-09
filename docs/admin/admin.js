@@ -57,6 +57,7 @@ function render() {
   $('#who').innerHTML = `${ico('user', 17)} ${esc(S.persona.nombre_completo)} (${S.persona.rol.toLowerCase()}) · <a href="#" id="lo" style="color:#fff">salir</a>`;
   $('#lo').onclick = (e) => { e.preventDefault(); logout(); };
   $('#nav').innerHTML = TABS.map(([k, i, n]) => `<a data-t="${k}" class="${k === tab ? 'on' : ''}">${ico(i, 17)}${n}</a>`).join('');
+  $('#nav').insertAdjacentHTML('beforeend', `<a href="../?modo=conductor" style="margin-top:auto;border-top:1px solid rgba(255,255,255,.18);border-radius:0 0 10px 10px">${ico('truck', 17)}App del conductor</a>`);
   $('#nav').onclick = (e) => { const a = e.target.closest('[data-t]'); if (a) { tab = a.dataset.t; render(); } };
   ({ semaforo, alertas, venc, boletas, tarjetas, papel, bitacora, maestros })[tab]();
 }
