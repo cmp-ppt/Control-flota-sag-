@@ -7,6 +7,7 @@ Esquema PostgreSQL de Control de Flota SAG, alineado con la Planilla RECOGE (veh
 | `migrations/0001_esquema.sql` | Tablas, restricciones, índices y reglas automáticas (odómetro, un solo viaje abierto por vehículo, no reabrir viajes cerrados) |
 | `migrations/0002_catalogos.sql` | 17 regiones y 161 oficinas/sectores del manual RECOGE |
 | `migrations/0003_seguridad_y_vistas.sql` | Seguridad por rol y área (RLS), vistas (semáforo, alertas, bitácora, hoja Viajes RECOGE, conciliación de tarjeta) y buckets de archivos |
+| `migrations/0004_control_mensual_y_calidad.sql` | Salidas para la entrega mensual (hoja de control, bitácora oficial, resumen mensual), siniestros con declaración pendiente, y alertas de calidad de datos (odómetro, rendimiento) |
 
 ## Crear la base (≈10 minutos)
 1. En supabase.com: **New project** (región `South America (São Paulo)`, la más cercana a Chile). Guarde la contraseña de la base.
@@ -24,6 +25,26 @@ Esquema PostgreSQL de Control de Flota SAG, alineado con la Planilla RECOGE (veh
    ```
    Roles: `ADMIN` (todo) · `SUPERVISOR` (sus áreas; use `persona_areas` para más de una) · `CONDUCTOR`.
 5. Cargue los teléfonos de supervisores en `contactos_area` y los vencimientos en `documentos_vehiculo`.
+
+## Entrega mensual: del papel a un clic
+Hoy hay tres documentos en papel o Excel. Con el registro por QR salen todos de los mismos datos:
+
+| Documento actual | Función SQL | Quién lo llena hoy → ahora |
+|---|---|---|
+| Hoja de control (fecha, hora salida, responsable, patente, área, ruta, hora llegada, firma) | `control_vehiculos(fecha)` | Se escribe a mano → sale del escaneo QR de salida y llegada |
+| Bitácora F-GF-AF-IS-003 por vehículo y mes (día, conductor, unidad, prog-subprod, pasajeros, km, horas, origen, destino, litros, valor, boleta, firma) | `bitacora_oficial(patente, año, mes)` | Cuaderno por vehículo → generada sola, con firma digital |
+| Resumen mensual de bitácoras (rol, tipo, marca, patente, km del/al, fechas, litros, valor, km recorridos, rendimiento) + bloque de taller + bloque de siniestros | `resumen_bitacoras(año, mes)`, `resumen_taller(año, mes)`, `resumen_siniestros(año, mes)` | Armado a mano en Excel → consulta directa |
+
+Los códigos de la columna "Unidad" y "Prog-Subprod-Prod. Esp." se guardan por área (`areas.unidad_codigo`, `areas.prog_subprod_esp`).
+
+## Calidad de los datos (problemas detectados en terreno)
+| Problema | Cómo se evita o detecta |
+|---|---|
+| Se llevan la hoja de control / no se registra | El registro es digital y no se puede "llevar"; `v_anomalias_odometro` detecta km recorridos sin viaje registrado (`KM_SIN_REGISTRO`) |
+| Km inicial menor al final / mal escrito | Validación en la base (`termino_km >= inicio_km`) y alerta `KM_RETROCEDE` si el odómetro retrocede respecto del viaje anterior |
+| No se registran destinos ni horarios | Destino obligatorio en la app (restricción en la base); la hora se toma del teléfono |
+| Siniestros: la declaración no se alcanza a tomar el mismo día | El conductor avisa al instante (fotos, ubicación, descripción); la declaración queda `PENDIENTE` y genera alerta pasado el plazo (`config.siniestro_declaracion_horas`, 24 h por defecto) |
+| Rendimiento muy bajo detectado recién a fin de mes | `v_rendimiento` calcula km/L en una ventana móvil de 30 días y alerta a mitad de mes (falla mecánica, mal uso o error de registro). Umbrales editables en `config` |
 
 ## Reglas importantes del modelo
 - **IDs creados en el teléfono** (uuid): reenviar un registro no lo duplica. Si dos personas abren viaje con el mismo vehículo sin señal, la segunda sincronización es rechazada por la restricción `viaje_abierto_unico` y la app debe pedir cerrar el anterior.

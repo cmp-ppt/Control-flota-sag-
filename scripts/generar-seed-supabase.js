@@ -130,7 +130,18 @@ const sheetRows = (ws) => { const out = []; ws.eachRow({ includeEmpty: false }, 
       sql.push(`insert into personas (rol, nombre_completo, area_id, activo, nota) values ('CONDUCTOR', ${q(nombre)}, null, false, 'Aparece en el historial RECOGE pero no en la nómina actual') on conflict do nothing;`);
     }
     for (const d of destinos) sql.push(`insert into destinos (nombre, estado) values (${q(d)}, 'POR_REVISAR') on conflict do nothing;`);
+    // Errores de digitación del odómetro: se descartan los viajes con km muy lejos de la mediana del vehículo
+    const porPatente = new Map();
+    for (const t of buf) { if (!porPatente.has(t.patente)) porPatente.set(t.patente, []); porPatente.get(t.patente).push(t.k1, t.k2); }
+    const mediana = (a) => { const b = [...a].sort((x, y) => x - y); const m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+    const meds = new Map([...porPatente].map(([k, v]) => [k, mediana(v)]));
+    const validos = [];
     for (const t of buf) {
+      const m = meds.get(t.patente);
+      if (Math.abs(t.k1 - m) > 3000 || Math.abs(t.k2 - m) > 3000) { omitidos++; motivos.odometro_fuera_de_rango = (motivos.odometro_fuera_de_rango || 0) + 1; informe.push(`Odómetro fuera de rango en ${t.patente} (${t.ini.slice(0, 10)}): km ${t.k1}→${t.k2}, mediana del vehículo ${Math.round(m)}`); continue; }
+      validos.push(t);
+    }
+    for (const t of validos) {
       viajes++;
       sql.push(`insert into viajes (vehiculo_id, conductor_id, pasajeros, origen_texto, destino_id, destino_texto, inicio_at, inicio_km, termino_at, termino_km, estado, origen_registro, observaciones, registrado_por) ` +
         `select v.id, p.id, ${t.pas}, ${q(t.origen)}, (select id from destinos where lower(nombre) = lower(${q(t.dest)})), ${q(t.dest)}, ` +
