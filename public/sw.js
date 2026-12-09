@@ -1,6 +1,6 @@
 // Service worker: la app abre sin conexión (cache del "cascarón"); los datos viven en IndexedDB.
-const VERSION = 'flota-v1';
-const SHELL = ['/', '/index.html', '/app.js', '/app.css', '/manifest.webmanifest', '/icon.svg', '/vendor/jsQR.js'];
+const VERSION = 'flota-v2';
+const SHELL = ['/', '/index.html', '/app.js', '/app.css', '/manifest.webmanifest', '/icon.svg', '/icons.js', '/vendor/jsQR.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

@@ -48,21 +48,21 @@ const fileToDataURL = (file, max = 1600) => new Promise((ok, fail) => {
 
 // ---------- navegación ----------
 const TABS = [
-  ['semaforo', '🚦 Semáforo'], ['alertas', '🔔 Alertas'], ['venc', '📅 Vencimientos'], ['boletas', '⛽ Combustible y boletas'],
-  ['tarjetas', '💳 Tarjetas'], ['papel', '📝 Papel'], ['bitacora', '📖 Bitácora'], ['maestros', '⚙ Maestros'],
+  ['semaforo', 'gauge', 'Semáforo'], ['alertas', 'bell', 'Alertas'], ['venc', 'calendar', 'Vencimientos'], ['boletas', 'fuel', 'Combustible y boletas'],
+  ['tarjetas', 'card', 'Tarjetas'], ['papel', 'pen', 'Papel'], ['bitacora', 'book', 'Bitácora'], ['maestros', 'gear', 'Maestros'],
 ];
 function render() {
   clearInterval(timer);
   if (!S) return loginView();
-  $('#who').innerHTML = `${esc(S.persona.nombre_completo)} (${S.persona.rol.toLowerCase()}) · <a href="#" id="lo" style="color:#fff">salir</a>`;
+  $('#who').innerHTML = `${ico('user', 17)} ${esc(S.persona.nombre_completo)} (${S.persona.rol.toLowerCase()}) · <a href="#" id="lo" style="color:#fff">salir</a>`;
   $('#lo').onclick = (e) => { e.preventDefault(); logout(); };
-  $('#nav').innerHTML = TABS.map(([k, n]) => `<a data-t="${k}" class="${k === tab ? 'on' : ''}">${n}</a>`).join('');
+  $('#nav').innerHTML = TABS.map(([k, i, n]) => `<a data-t="${k}" class="${k === tab ? 'on' : ''}">${ico(i, 17)}${n}</a>`).join('');
   $('#nav').onclick = (e) => { const a = e.target.closest('[data-t]'); if (a) { tab = a.dataset.t; render(); } };
   ({ semaforo, alertas, venc, boletas, tarjetas, papel, bitacora, maestros })[tab]();
 }
 function loginView() {
   $('#who').textContent = ''; $('#nav').innerHTML = '';
-  main.innerHTML = `<div class="card" style="max-width:360px;margin:60px auto;border-top-color:var(--brand)"><h2>Ingresar</h2>
+  main.innerHTML = `<div class="card login"><div class="logo">${ico('truck', 34)}</div><h2 style="margin:0 0 6px">Control de flota</h2><p class="muted">Panel de administración</p>
     <p><input id="em" type="email" placeholder="Correo" style="width:100%"></p>
     <p><input id="pn" type="password" placeholder="PIN" style="width:100%"></p><p id="er" style="color:var(--bad)"></p>
     <button id="ok" style="width:100%">Entrar</button></div>`;
@@ -79,7 +79,7 @@ function loginView() {
   $('#ok').onclick = go; $('#pn').onkeydown = (e) => e.key === 'Enter' && go();
 }
 
-const callBtns = (cs, label = '📞') => (cs || []).map((c) => `<a class="call" href="tel:${esc(c.telefono)}" title="${esc(c.horario || '')}">${label} ${esc(c.nombre || c.tipo)} · ${esc(c.telefono)}</a>`).join('');
+const callBtns = (cs, label = ico('phone', 15)) => (cs || []).map((c) => `<a class="call" href="tel:${esc(c.telefono)}" title="${esc(c.horario || '')}">${label} ${esc(c.nombre || c.tipo)} · ${esc(c.telefono)}</a>`).join('');
 
 // ---------- Semáforo ----------
 async function semaforo() {
@@ -89,20 +89,20 @@ async function semaforo() {
     const areas = [...new Set(items.map((i) => i.area))];
     const f = $('#fa') ? $('#fa').value : '';
     main.innerHTML = `<div class="kpis">
-      <div class="kpi"><b style="color:var(--ok)">${resumen.DISPONIBLE || 0}</b>🟢 Disponibles</div>
-      <div class="kpi"><b style="color:var(--bad)">${resumen.EN_USO || 0}</b>🔴 En uso</div>
-      <div class="kpi"><b style="color:var(--warn)">${resumen.ATRASADO || 0}</b>🟡 Atrasados</div>
-      <div class="kpi"><b>${res.pct_app ?? '—'}${res.pct_app != null ? '%' : ''}</b>viajes por app (${res.mes})</div></div>
+      <div class="kpi"><span class="badge DISPONIBLE">${ico('check', 22)}</span><div><b style="color:var(--ok)">${resumen.DISPONIBLE || 0}</b>Disponibles</div></div>
+      <div class="kpi"><span class="badge EN_USO">${ico('truck', 22)}</span><div><b style="color:var(--bad)">${resumen.EN_USO || 0}</b>En uso</div></div>
+      <div class="kpi"><span class="badge ATRASADO">${ico('clock', 22)}</span><div><b style="color:var(--warn)">${resumen.ATRASADO || 0}</b>Atrasados</div></div>
+      <div class="kpi"><span class="badge" style="background:var(--brand)">${ico('qr', 22)}</span><div><b>${res.pct_app ?? '—'}${res.pct_app != null ? '%' : ''}</b>viajes por app (${res.mes})</div></div></div>
       <div class="bar"><label>Área<select id="fa"><option value="">Todas</option>${areas.map((a) => `<option ${a === f ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></label>
       <span class="muted">Se actualiza solo cada 30 s</span></div>
       <div class="cards">${items.filter((i) => !f || i.area === f).sort((a, b) => ['ATRASADO', 'EN_USO', 'MANTENCION', 'DISPONIBLE'].indexOf(a.estado) - ['ATRASADO', 'EN_USO', 'MANTENCION', 'DISPONIBLE'].indexOf(b.estado)).map((i) => {
-        const icon = { DISPONIBLE: '🟢', EN_USO: '🔴', ATRASADO: '🟡', MANTENCION: '⚪' }[i.estado];
+        const icon = `<span class="badge ${i.estado}">${ico({ DISPONIBLE: 'check', EN_USO: 'truck', ATRASADO: 'clock', MANTENCION: 'wrench' }[i.estado], 19)}</span>`;
         const docBad = i.documentos.filter((d) => d.estado !== 'VIGENTE');
-        return `<div class="card ${i.estado}"><div style="display:flex;justify-content:space-between"><b style="font-size:18px">${icon} ${esc(i.patente)}</b><span class="muted">${esc(i.area)}</span></div>
+        return `<div class="card ${i.estado}"><div class="head"><b>${icon} ${esc(i.patente)}</b><span class="muted">${esc(i.area)}</span></div>
         <div class="muted">${esc(i.marca)} ${esc(i.modelo)} · ${i.km_actual.toLocaleString('es-CL')} km${i.estanque ? ' · estanque ' + esc(i.estanque) : ''}</div>
-        ${i.estado === 'DISPONIBLE' || i.estado === 'MANTENCION' ? '' : `<p>👤 ${esc(i.conductor || '?')}<br>➡ ${esc(i.destino || '—')}<br>⏱ salió ${fmtDT(i.hora_salida)} · <b>${i.horas} h</b> (límite ${i.umbral} h)</p>`}
+        ${i.estado === 'DISPONIBLE' || i.estado === 'MANTENCION' ? '' : `<div class="info"><div>${ico('user', 16)}${esc(i.conductor || '?')}</div><div>${ico('pin', 16)}${esc(i.destino || '—')}</div><div>${ico('clock', 16)}salió ${fmtDT(i.hora_salida)} · <b>${i.horas} h</b> (límite ${i.umbral} h)</div></div>`}
         ${docBad.map((d) => `<span class="tag t-${d.estado}">${esc(d.tipo.replace('_', ' '))}: ${d.dias < 0 ? 'vencida' : d.dias + ' d'}</span> `).join('')}
-        ${i.estado === 'ATRASADO' || i.estado === 'EN_USO' ? `<div style="margin-top:8px">${callBtns(i.contactos, '📞')}${i.conductor_tel ? `<a class="call" style="background:var(--brand)" href="tel:${esc(i.conductor_tel)}">📞 Conductor</a>` : ''}
+        ${i.estado === 'ATRASADO' || i.estado === 'EN_USO' ? `<div style="margin-top:8px">${callBtns(i.contactos, ico('phone', 15))}${i.conductor_tel ? `<a class="call" style="background:var(--brand)" href="tel:${esc(i.conductor_tel)}">📞 Conductor</a>` : ''}
         <button class="sec" data-ll="${i.id}" data-v="${esc(i.patente)}" style="font-size:12px">Registrar llamada</button></div>` : ''}</div>`;
       }).join('')}</div>`;
     $('#fa').onchange = draw;
@@ -137,7 +137,7 @@ async function alertas() {
 async function venc() {
   const { items, vehiculos } = await A('/api/admin/documentos');
   const adm = S.persona.rol === 'ADMIN';
-  main.innerHTML = `<div class="bar">${adm ? '<button id="nv">➕ Registrar / renovar documento</button>' : ''}</div>
+  main.innerHTML = `<div class="bar">${adm ? '<button id="nv">[[plus]] Registrar / renovar documento</button>' : ''}</div>
     <div class="scroll"><table><tr><th>Vehículo</th><th>Documento</th><th>Vence</th><th>Días</th><th>Estado</th><th>Archivo</th></tr>
     ${items.map((d) => `<tr><td><b>${esc(d.patente)}</b></td><td>${esc(d.tipo.replace(/_/g, ' '))}</td><td>${d.fecha_vencimiento}</td><td>${d.dias}</td>
       <td><span class="tag t-${d.estado}">${d.estado.replace('_', ' ')}</span></td><td>${d.archivo ? `<a href="${img(d.archivo)}" target="_blank">ver</a>` : '—'}</td></tr>`).join('')}</table></div>`;
@@ -175,7 +175,7 @@ async function boletas() {
       <p><b>${c.litros} L · ${money(c.monto)} · boleta ${esc(c.numero_boleta)}</b></p>
       <label><input type="checkbox" id="fr" ${c.boleta_fisica_recibida ? 'checked' : ''}> Boleta física firmada recibida en oficina</label>
       <p><textarea id="ob" rows="2" style="width:100%" placeholder="Observación (diferencia de monto, ilegible…)">${esc(c.observacion_revision || '')}</textarea></p>
-      <p><button class="ok" id="v">✅ Validar</button> <button class="warn" id="o">⚠ Observar</button> <button class="sec" data-close>Cancelar</button></p>`, (d) => {
+      <p><button class="ok" id="v">[[check]] Validar</button> <button class="warn" id="o">[[alert]] Observar</button> <button class="sec" data-close>Cancelar</button></p>`, (d) => {
       const send = async (estado) => { await A(`/api/admin/cargas/${c.id}/validar`, { estado_revision: estado, boleta_fisica_recibida: d.querySelector('#fr').checked, observacion_revision: d.querySelector('#ob').value }); d.close(); toast('Guardado'); boletas(); };
       d.querySelector('#v').onclick = () => { if (!d.querySelector('#fr').checked) return toast('Marque que recibió la boleta física para validar'); send('VALIDADA'); };
       d.querySelector('#o').onclick = () => send('OBSERVADA');
@@ -238,10 +238,10 @@ async function bitacora() {
   main.innerHTML = `<div class="bar noprint"><label>Mes<input type="month" id="mes" value="${mes}"></label>
     <label>Vehículo<select id="ve"><option value="">Todos</option>${m.vehiculos.map((v) => `<option value="${v.id}">${esc(v.patente)}</option>`).join('')}</select></label>
     ${S.persona.rol === 'ADMIN' ? `<label>Área<select id="ar"><option value="">Todas</option>${m.areas.map((a) => `<option value="${a.id}">${esc(a.nombre)}</option>`).join('')}</select></label>` : ''}
-    <button id="ver">Ver</button><button class="ok" id="xl">⬇ Excel</button><button class="sec" id="pr">🖨 PDF / Imprimir</button></div>
-    <div class="bar noprint"><b>Entrega mensual:</b>
-    <button class="ok" id="e-res">⬇ Resumen de bitácoras</button><button class="ok" id="e-bit">⬇ Bitácora oficial (vehículo)</button>
-    <label>Hoja de control del día<input type="date" id="fc" value="${new Date().toISOString().slice(0, 10)}"></label><button class="ok" id="e-con">⬇ Hoja de control</button></div><div id="out"></div>`;
+    <button id="ver">Ver</button><button class="ok" id="xl">[[download]] Excel</button><button class="sec" id="pr">[[print]] PDF / Imprimir</button></div>
+    <div class="entrega noprint"><b>[[sheet]] Entrega mensual</b>
+    <button class="ok" id="e-res">[[download]] Resumen de bitácoras</button><button class="ok" id="e-bit">[[download]] Bitácora oficial (vehículo)</button>
+    <label>Hoja de control del día<input type="date" id="fc" value="${new Date().toISOString().slice(0, 10)}"></label><button class="ok" id="e-con">[[download]] Hoja de control</button></div><div id="out"></div>`;
   const q = () => `mes=${$('#mes').value}&vehiculo=${$('#ve').value}&area=${$('#ar') ? $('#ar').value : ''}`;
   const draw = async () => {
     try { sessionStorage.setItem('bmes', $('#mes').value); } catch (e) { /* */ }
@@ -249,7 +249,7 @@ async function bitacora() {
     const tot = d.rows.reduce((t, r) => ({ km: t.km + ((+r.km_final || 0) - (+r.km_inicial || 0) > 0 ? (+r.km_final) - (+r.km_inicial) : 0), l: t.l + (+r.litros || 0), v: t.v + (+r.valor || 0) }), { km: 0, l: 0, v: 0 });
     $('#out').innerHTML = `<h3 style="margin:6px 0">Bitácora ${d.mes}</h3><div class="scroll"><table><tr><th>Fecha</th><th>Patente</th><th>Conductor</th><th>Programa</th><th>Rol</th><th>Origen</th><th>Destino</th><th>KM Inicial</th><th>KM Final</th><th>Hora Salida</th><th>Hora Llegada</th><th>Pasajeros</th><th>Litros</th><th>Valor</th><th>N° Boleta</th><th>Firma</th><th>Observaciones</th></tr>
       ${d.rows.map((r) => `<tr><td>${r.fecha}</td><td>${esc(r.patente)}</td><td>${esc(r.conductor)}</td><td>${esc(r.programa)}</td><td>${esc(r.rol)}</td><td>${esc(r.origen)}</td><td>${esc(r.destino)}</td><td>${r.km_inicial}</td><td>${r.km_final}</td><td>${r.hora_salida}</td><td>${r.hora_llegada}</td><td>${r.pasajeros}</td><td>${r.litros}</td><td>${money(r.valor)}</td><td>${esc(r.boleta)}</td>
-      <td>${r.firma ? `<img src="${img(r.firma)}" style="height:34px;background:#fff">` : ''}</td><td>${esc(r.observaciones)}${r.foto_respaldo_papel ? ` <a href="${img(r.foto_respaldo_papel)}" target="_blank" class="noprint">📎</a>` : ''}</td></tr>`).join('') || '<tr><td colspan="17">Sin registros en el período</td></tr>'}
+      <td>${r.firma ? `<img src="${img(r.firma)}" style="height:34px;background:#fff">` : ''}</td><td>${esc(r.observaciones)}${r.foto_respaldo_papel ? ` <a href="${img(r.foto_respaldo_papel)}" target="_blank" class="noprint">[[camera]]</a>` : ''}</td></tr>`).join('') || '<tr><td colspan="17">Sin registros en el período</td></tr>'}
       <tr><th colspan="7">Totales</th><th colspan="2">${tot.km.toLocaleString('es-CL')} km</th><th colspan="3"></th><th>${tot.l.toFixed(1)}</th><th>${money(tot.v)}</th><th colspan="3">${tot.l ? (tot.km / tot.l).toFixed(1) + ' km/l' : ''}</th></tr></table></div>`;
   };
   $('#ver').onclick = draw; $('#pr').onclick = async () => { await draw(); setTimeout(() => window.print(), 300); };
@@ -282,16 +282,16 @@ async function maestros() {
   const porRev = dest.filter((d) => d.estado === 'POR_REVISAR' && d.activo);
   main.innerHTML = `
   ${porRev.length ? `<h3>Destinos nuevos por revisar</h3><div class="scroll"><table>${porRev.map((d) => `<tr><td>${esc(d.nombre)}</td><td><button class="ok" data-ok="${d.id}">Aprobar</button> <select data-mg="${d.id}"><option value="">Fusionar con…</option>${dest.filter((x) => x.estado === 'APROBADO' && x.activo).map((x) => `<option value="${x.id}">${esc(x.nombre)}</option>`).join('')}</select></td></tr>`).join('')}</table></div>` : ''}
-  <h3>Vehículos y códigos QR</h3><div class="bar">${adm ? '<button id="nvh">➕ Nuevo vehículo</button>' : ''}<button class="sec" id="qr">🖨 Imprimir todos los QR</button></div>
+  <h3>Vehículos y códigos QR</h3><div class="bar">${adm ? '<button id="nvh">[[plus]] Nuevo vehículo</button>' : ''}<button class="sec" id="qr">[[print]] Imprimir todos los QR</button></div>
   <div class="scroll"><table><tr><th>Patente</th><th>Vehículo</th><th>Área</th><th>KM</th><th>Código QR</th><th>Estado</th></tr>
   ${m.vehiculos.map((v) => `<tr><td><b>${esc(v.patente)}</b></td><td>${esc(v.marca)} ${esc(v.modelo)} ${v.anio || ''}</td><td>${esc(v.area)}</td><td>${(v.km_actual || 0).toLocaleString('es-CL')}</td><td><code>${esc(v.codigo_qr)}</code></td>
   <td>${adm ? `<select data-man="${v.id}"><option value="">Operativo</option><option value="MANTENCION" ${v.estado_manual === 'MANTENCION' ? 'selected' : ''}>En mantención</option></select>` : ''}</td></tr>`).join('')}</table></div>
   <h3>Contactos por área (a quién llamar)</h3><div class="scroll"><table><tr><th>Área</th><th>Tipo</th><th>Nombre</th><th>Teléfono</th><th>Horario</th><th>Orden</th><th></th></tr>
   ${m.contactos.map((c) => `<tr><td>${esc((m.areas.find((a) => a.id === c.id_area) || {}).nombre)}</td><td>${esc(c.tipo)}</td><td>${esc(c.nombre)}</td><td>${esc(c.telefono)}</td><td>${esc(c.horario)}</td><td>${c.orden}</td>
-  <td>${adm ? `<button class="sec" data-ec="${c.id}">Editar</button>` : ''}</td></tr>`).join('')}</table></div>${adm ? '<p><button id="nc">➕ Nuevo contacto</button></p>' : ''}
+  <td>${adm ? `<button class="sec" data-ec="${c.id}">Editar</button>` : ''}</td></tr>`).join('')}</table></div>${adm ? '<p><button id="nc">[[plus]] Nuevo contacto</button></p>' : ''}
   <h3>Personas</h3><div class="scroll"><table><tr><th>Nombre</th><th>Rol</th><th>Correo</th><th>Teléfono</th><th>Área</th><th>Lic. vence</th><th></th></tr>
   ${m.personas.map((p) => `<tr style="${p.activo ? '' : 'opacity:.5'}"><td>${esc(p.nombre_completo)}</td><td>${p.rol}</td><td>${esc(p.email)}</td><td>${esc(p.telefono)}</td><td>${esc((m.areas.find((a) => a.id === p.id_area) || {}).nombre)}</td><td>${p.licencia_vencimiento || ''}</td>
-  <td>${adm ? `<button class="sec" data-ep="${p.id}">Editar</button>` : ''}</td></tr>`).join('')}</table></div>${adm ? '<p><button id="np">➕ Nueva persona</button></p>' : ''}`;
+  <td>${adm ? `<button class="sec" data-ep="${p.id}">Editar</button>` : ''}</td></tr>`).join('')}</table></div>${adm ? '<p><button id="np">[[plus]] Nueva persona</button></p>' : ''}`;
 
   main.querySelectorAll('[data-ok]').forEach((b) => (b.onclick = async () => { await A('/api/admin/destinos', { id: b.dataset.ok, estado: 'APROBADO' }); maestros(); }));
   main.querySelectorAll('[data-mg]').forEach((s) => (s.onchange = async () => { if (s.value) { await A('/api/admin/destinos', { id: s.dataset.mg, merge_en: s.value }); maestros(); } }));

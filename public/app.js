@@ -101,7 +101,7 @@ async function updateNet() {
   const p = await pendientes().catch(() => blank);
   const n = p.viajes.length + p.cargas.length;
   el.className = 'pill ' + (navigator.onLine ? 'on' : 'off');
-  el.textContent = (navigator.onLine ? '🟢 En línea' : '🟠 Sin señal') + (n ? ` · ${n} pend.` : '');
+  el.innerHTML = ico(navigator.onLine ? 'wifi' : 'wifioff', 15) + (navigator.onLine ? ' En línea' : ' Sin señal') + (n ? ` · ${n} pend.` : '');
 }
 window.addEventListener('online', () => sync());
 window.addEventListener('offline', updateNet);
@@ -211,8 +211,8 @@ function route(name, arg) {
   window.scrollTo(0, 0);
   ({ login, home, scan, salida, llegada, combustible, viajes, llamar, otroViaje, pin })[name](arg);
 }
-const title = (t) => { $('#title').textContent = t; };
-const back = (to = 'home') => `<button class="sec" data-go="${to}" style="margin-top:12px">← Volver</button>`;
+const title = (t) => { $('#title').innerHTML = `<span class="logo">${ico('truck', 18)}</span><span>${esc(t)}</span>`; };
+const back = (to = 'home') => `<button class="sec" data-go="${to}" style="margin-top:12px">${ico('back', 18)} Volver</button>`;
 document.addEventListener('click', (e) => {
   const g = e.target.closest('[data-go]');
   if (g) route(g.dataset.go, g.dataset.arg);
@@ -221,11 +221,12 @@ document.addEventListener('click', (e) => {
 // ---------- pantallas ----------
 function login() {
   title('Flota');
-  view.innerHTML = `<div class="card"><h2>Ingresar</h2>
+  view.innerHTML = `<div class="hero"><div class="logo">${ico('truck', 34)}</div><h2>Control de flota</h2><p class="muted">Registre salidas, llegadas y combustible</p></div>
+    <div class="card"><h2>${ico('lock', 20)} Ingresar</h2>
     <label>Correo</label><input id="em" type="email" autocomplete="username" inputmode="email">
     <label>PIN</label><input id="pn" type="password" inputmode="numeric" autocomplete="current-password">
     <div id="er" class="err"></div>
-    <button id="ok" style="margin-top:14px">Entrar</button>
+    <button id="ok" style="margin-top:14px">${ico('logout', 18)} Entrar</button>
     <p class="muted">La primera vez necesita internet para descargar vehículos y destinos.</p></div>`;
   $('#ok').onclick = async () => {
     try {
@@ -243,19 +244,18 @@ async function home() {
   const p = await pendientes();
   const old = [...p.viajes, ...p.cargas].some((x) => Date.now() - new Date(x.creado_en).getTime() > 86400000);
   view.innerHTML = `
-    ${old ? '<div class="alert warn">⚠ Tiene registros sin enviar hace más de 24 h. Conéctese a internet.</div>' : ''}
-    ${mine.map((t) => `<div class="card" style="border-color:var(--bad)"><b>🔴 En ruta: ${esc(veh(t.id_vehiculo).patente)}</b>
+    ${old ? `<div class="alert warn">${ico('alert', 18)} Tiene registros sin enviar hace más de 24 h. Conéctese a internet.</div>` : ''}
+    ${mine.map((t) => `<div class="card enruta"><b><span class="dot"></span> En ruta: ${esc(veh(t.id_vehiculo).patente)}</b>
       <div class="muted">Salió ${fmtDT(t.hora_salida)} → ${esc(dest(t.id_destino) || t.destino_texto_nuevo || '')}</div>
-      <button class="red" data-go="llegada" data-arg="${t.id}" style="margin-top:10px">Registrar llegada</button></div>`).join('')}
-    <button class="big" data-go="scan" data-arg="salida">📷 Escanear vehículo<br><small>salida / llegada</small></button>
+      <button class="red" data-go="llegada" data-arg="${t.id}" style="margin-top:10px">${ico('pin', 18)} Registrar llegada</button></div>`).join('')}
+    <button class="big scan" data-go="scan" data-arg="salida">${ico('qr', 34)}<span>Escanear vehículo</span><small>salida / llegada</small></button>
     <div class="grid" style="margin-top:10px">
-      <button class="big sec" data-go="scan" data-arg="combustible">⛽ Combustible</button>
-      <button class="big sec" data-go="llamar">📞 Llamar supervisor</button>
-      <button class="big sec" data-go="viajes">📖 Mis viajes</button>
-      <button class="big sec" id="syncb">🔄 Sincronizar</button>
+      <button class="big sec" data-go="scan" data-arg="combustible">${ico('fuel', 24)}Combustible</button>
+      <button class="big sec" data-go="llamar">${ico('phone', 24)}Llamar supervisor</button>
+      <button class="big sec" data-go="viajes">${ico('book', 24)}Mis viajes</button>
+      <button class="big sec" id="syncb">${ico('refresh', 24)}Sincronizar</button>
     </div>
-    <p class="muted" style="text-align:center;margin-top:18px">
-      <a href="#" data-go="pin">Cambiar PIN</a> · <a href="#" id="out">Salir</a></p>`;
+    <div class="foot"><a href="#" data-go="pin">${ico('lock', 16)} Cambiar PIN</a><a href="#" id="out">${ico('logout', 16)} Salir</a></div>`;
   $('#syncb').onclick = () => sync(true);
   $('#out').onclick = async (e) => {
     e.preventDefault();
@@ -312,16 +312,16 @@ async function salida(arg) {
   if (abierto) {
     const quien = boot.personas.find((p) => p.id === abierto.id_conductor);
     const mio = abierto.id_conductor === yo;
-    view.innerHTML = `<div class="card"><h2>${esc(v.patente)} · ${mio ? 'su viaje está abierto' : 'en uso'}</h2>
-      <div class="alert warn">Este vehículo tiene un viaje abierto desde ${fmtDT(abierto.hora_salida)}${quien ? ' (' + esc(quien.nombre_completo) + ')' : ''}.</div>
+    view.innerHTML = `<div class="card"><h2>${ico('truck', 22)} ${esc(v.patente)} · ${mio ? 'su viaje está abierto' : 'en uso'}</h2>
+      <div class="alert warn">${ico('alert', 18)}<span>Este vehículo tiene un viaje abierto desde ${fmtDT(abierto.hora_salida)}${quien ? ' (' + esc(quien.nombre_completo) + ')' : ''}.</span></div>
       <button class="red" data-go="llegada" data-arg="${abierto.id}">Registrar su llegada / cerrar viaje</button></div>${back()}`;
     return;
   }
   const dopts = boot.destinos.map((d) => `<option value="${d.id}">${esc(d.nombre)}</option>`).join('');
   view.innerHTML = `<div class="card">
-    <h2>${esc(v.patente)} <span class="muted">${esc(v.marca)} ${esc(v.modelo)}</span></h2>
+    <h2>${ico('truck', 22)} ${esc(v.patente)} <span class="muted">${esc(v.marca)} ${esc(v.modelo)}</span></h2>
     <span class="chip">${esc(area ? area.nombre : '')}</span><span class="chip">${esc(prog ? prog.nombre : '')}</span>
-    ${alertas.map((a) => `<div class="alert ${a.bad ? 'bad' : 'warn'}">${a.bad ? '⛔' : '⚠'} ${esc(a.txt)}</div>`).join('')}
+    ${alertas.map((a) => `<div class="alert ${a.bad ? 'bad' : 'warn'}">${ico(a.bad ? 'x' : 'alert', 18)}<span>${esc(a.txt)}</span></div>`).join('')}
     ${bloqueado ? '<div class="alert bad">Salida bloqueada por documentos vencidos. Llame a su supervisor.</div>' : ''}
     <label>Conductor</label><select id="cond">${conductores.map((p) => `<option value="${p.id}" ${p.id === yo ? 'selected' : ''}>${esc(p.nombre_completo)}</option>`).join('')}</select>
     <label>Rol</label><select id="rol"><option>Titular</option><option>Reemplazo</option><option>Apoyo</option></select>
@@ -355,7 +355,7 @@ async function salida(arg) {
       creado_offline: !navigator.onLine, creado_en: new Date().toISOString(), sin_qr: !!arg.sinQR,
     };
     await saveRec('viajes', rec);
-    toast(navigator.onLine ? '✅ Salida registrada' : '✅ Guardada en el teléfono; se enviará sola cuando haya señal', 4500);
+    toast(navigator.onLine ? 'Salida registrada ✓' : '✅ Guardada en el teléfono; se enviará sola cuando haya señal', 4500);
     route('home');
   };
 }
@@ -365,7 +365,7 @@ async function llegada(id) {
   const v = veh(t.id_vehiculo);
   title('Llegada · ' + v.patente);
   const otroConductor = t.id_conductor !== session.persona.id;
-  view.innerHTML = `<div class="card"><h2>${esc(v.patente)} — llegada</h2>
+  view.innerHTML = `<div class="card"><h2>${ico('pin', 22)} ${esc(v.patente)} — llegada</h2>
     <div class="muted">Salida ${fmtDT(t.hora_salida)} · KM ${t.km_inicial} · ${esc(dest(t.id_destino) || t.destino_texto_nuevo || '')} · ${t.pasajeros} pas.</div>
     ${otroConductor ? '<div class="alert warn">Está cerrando un viaje de otro conductor. Quedará anotado en observaciones.</div>' : ''}
     <label>KM final</label><input id="kf" type="number" inputmode="numeric" min="${t.km_inicial}" placeholder="Mayor o igual a ${t.km_inicial}">
@@ -400,7 +400,7 @@ async function llegada(id) {
 
 function otroViaje(a) {
   title('Listo');
-  view.innerHTML = `<div class="card"><h2>✅ Viaje cerrado</h2><p>¿Continúa con otro viaje con este vehículo?</p>
+  view.innerHTML = `<div class="card"><h2>${ico('check', 24)} Viaje cerrado</h2><p>¿Continúa con otro viaje con este vehículo?</p>
     <button id="si">Sí, registrar nueva salida</button>
     <button class="sec" data-go="home" style="margin-top:10px">No, terminar</button></div>`;
   $('#si').onclick = () => route('salida', { id: a.id, km: a.km, origen: a.origen });
@@ -410,7 +410,7 @@ async function combustible(arg) {
   const v = veh(arg.id);
   title('Combustible · ' + v.patente);
   const km = await kmActual(v.id);
-  view.innerHTML = `<div class="card"><h2>⛽ ${esc(v.patente)}</h2>
+  view.innerHTML = `<div class="card"><h2>${ico('fuel', 22)} ${esc(v.patente)}</h2>
     <label>Litros</label><input id="li" type="number" inputmode="decimal" step="0.01">
     <label>Monto ($)</label><input id="mo" type="number" inputmode="numeric">
     <label>N° de boleta</label><input id="bo" inputmode="numeric">
@@ -455,7 +455,7 @@ async function viajes() {
   const list = (await allViajes()).filter((v) => v.id_conductor === session.persona.id && v.estado_viaje !== 'ANULADO')
     .sort((a, b) => b.hora_salida.localeCompare(a.hora_salida)).slice(0, 40);
   const local = Object.fromEntries((await DB.all('viajes')).map((x) => [x.id, x]));
-  view.innerHTML = `<div class="card"><h2>Últimos 7 días</h2>${list.length ? list.map((v) => `
+  view.innerHTML = `<div class="card"><h2>${ico('book', 22)} Últimos 7 días</h2>${list.length ? list.map((v) => `
     <div class="list-item"><div><b>${esc(veh(v.id_vehiculo).patente)}</b> · ${fmtDT(v.hora_salida)}<div class="muted">${esc(dest(v.id_destino) || v.destino_texto_nuevo || '')} · ${v.km_inicial}→${v.km_final ?? '…'} km</div></div>
     <div>${v.estado_viaje === 'ABIERTO' ? '🔴' : '✔'} ${local[v.id] && local[v.id]._dirty ? '⏳' : ''}</div></div>`).join('') : '<p class="muted">Sin viajes recientes.</p>'}
     <p class="muted">⏳ = guardado en el teléfono, pendiente de enviar.</p></div>${back()}`;
@@ -465,17 +465,17 @@ function llamar() {
   title('Llamar al supervisor');
   const mine = session.persona.id_area;
   const areaSel = boot.areas.map((a) => `<option value="${a.id}" ${a.id === mine ? 'selected' : ''}>${esc(a.nombre)}</option>`).join('');
-  view.innerHTML = `<div class="card"><h2>📞 Contactos</h2><label>Área</label><select id="ar">${areaSel}</select><div id="ls"></div></div>${back()}`;
+  view.innerHTML = `<div class="card"><h2>${ico('phone', 22)} Contactos</h2><label>Área</label><select id="ar">${areaSel}</select><div id="ls"></div></div>${back()}`;
   const draw = () => {
     const cs = boot.contactos[$('#ar').value] || [];
-    $('#ls').innerHTML = cs.length ? cs.map((c) => `<a class="call" href="tel:${esc(c.telefono)}">📞 ${esc(c.nombre || c.tipo)} <small>(${esc(c.tipo.replace('_', ' ').toLowerCase())} · ${esc(c.horario || '')})<br>${esc(c.telefono)}</small></a>`).join('') : '<p class="muted">Sin contactos para esta área.</p>';
+    $('#ls').innerHTML = cs.length ? cs.map((c) => `<a class="call" href="tel:${esc(c.telefono)}">${ico('phone', 20)}<span>${esc(c.nombre || c.tipo)} <small>(${esc(c.tipo.replace('_', ' ').toLowerCase())} · ${esc(c.horario || '')})<br>${esc(c.telefono)}</small></span></a>`).join('') : '<p class="muted">Sin contactos para esta área.</p>';
   };
   $('#ar').onchange = draw; draw();
 }
 
 function pin() {
   title('Cambiar PIN');
-  view.innerHTML = `<div class="card"><h2>Cambiar PIN</h2><label>PIN actual</label><input id="a" type="password" inputmode="numeric">
+  view.innerHTML = `<div class="card"><h2>${ico('lock', 22)} Cambiar PIN</h2><label>PIN actual</label><input id="a" type="password" inputmode="numeric">
     <label>PIN nuevo (4 a 8 dígitos)</label><input id="b" type="password" inputmode="numeric"><div id="er" class="err"></div>
     <button id="ok" style="margin-top:12px">Guardar</button></div>${back()}`;
   $('#ok').onclick = async () => {

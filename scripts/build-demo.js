@@ -32,7 +32,8 @@ write('index.html', idx);
 
 let adm = read('public', 'admin', 'index.html')
   .replace(/(href|src)="\/admin\//g, '$1="')
-  .replace(/(href|src)="\/icon\.svg"/g, '$1="../icon.svg"');
+  .replace(/(href|src)="\/icon\.svg"/g, '$1="../icon.svg"')
+  .replace('src="/icons.js"', 'src="../icons.js"');
 adm = adm.replace('<script src="admin.js">', '<script src="../demo/qrcode.js"></script>\n<script src="../demo/exceljs.min.js"></script>\n<script src="../demo/demo.js"></script>\n<script src="admin.js">');
 write('admin/index.html', adm);
 write('admin/admin.js', read('public', 'admin', 'admin.js'));
@@ -43,10 +44,11 @@ write('app.css', read('public', 'app.css'));
 write('icon.svg', read('public', 'icon.svg'));
 fs.mkdirSync(path.join(OUT, 'vendor'), { recursive: true });
 fs.copyFileSync(path.join(ROOT, 'public/vendor/jsQR.js'), path.join(OUT, 'vendor/jsQR.js'));
+write('icons.js', read('public', 'icons.js'));
 write('manifest.webmanifest', read('public', 'manifest.webmanifest').replace('"start_url": "/"', '"start_url": "./"').replace('"scope": "/"', '"scope": "./"').replace('"/icon.svg"', '"icon.svg"'));
 write('sw.js', read('public', 'sw.js')
   .replace(/const VERSION = '[^']+'/, "const VERSION = 'flota-demo-v1'")
-  .replace(/const SHELL = \[[^\]]*\];/, "const SHELL = ['./', 'index.html', 'app.js', 'app.css', 'manifest.webmanifest', 'icon.svg', 'vendor/jsQR.js', 'demo/demo.js'];")
+  .replace(/const SHELL = \[[^\]]*\];/, "const SHELL = ['./', 'index.html', 'app.js', 'app.css', 'manifest.webmanifest', 'icon.svg', 'icons.js', 'vendor/jsQR.js', 'demo/demo.js'];")
   .replace("caches.match('/index.html')", "caches.match('index.html')"));
 write('.nojekyll', '');
 console.log('Demo generada en docs/ (' + fs.readdirSync(OUT).length + ' entradas)');
